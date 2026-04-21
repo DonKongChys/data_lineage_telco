@@ -1,0 +1,127 @@
+services:
+  # Hadoop NameNode (HDFS Master)
+  namenode:
+    image: bde2020/hadoop-namenode:latest
+    container_name: namenode
+    restart: always
+    ports:
+      - "9870:9870"  # NameNode Web UI
+      - "9000:9000"  # HDFS port
+    environment:
+      - CLUSTER_NAME=spark-hadoop-cluster
+    env_file:
+      - ./hadoop.env
+    volumes:
+      - hadoop_namenode:/hadoop/dfs/name
+    networks:
+      - spark-hadoop-net
+
+  # Hadoop DataNode (HDFS Worker)
+  datanode:
+    image: bde2020/hadoop-datanode:latest
+    container_name: datanode
+    restart: always
+    ports:
+      - "9864:9864"  # DataNode Web UI
+    environment:
+      - SERVICE_PRECONDITION=namenode:9870
+    env_file:
+      - ./hadoop.env
+    volumes:
+      - hadoop_datanode:/hadoop/dfs/data
+    networks:
+      - spark-hadoop-net
+    depends_on:
+      - namenode
+
+  # Spark Master
+  spark-master:
+    image: apache/spark:3.5.0
+    container_name: spark-master
+    restart: always
+    ports:
+      - "8080:8080"  # Spark Master Web UI
+      - "7077:7077"  # Spark Master port
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.master.Master
+    volumes:
+      - ./spark-apps:/opt/spark-apps
+      - ./spark-data:/opt/spark-data
+    networks:
+      - spark-hadoop-net
+
+  # Spark Worker 1
+  spark-worker-1:
+    image: apache/spark:3.5.0
+    container_name: spark-worker-1
+    restart: always
+    ports:
+      - "8081:8081"  # Worker 1 Web UI
+    environment:
+      - SPARK_MASTER=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=2G
+      - SPARK_WORKER_CORES=2
+      - SPARK_WORKER_WEBUI_PORT=8081
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    volumes:
+      - ./spark-apps:/opt/spark-apps
+      - ./spark-data:/opt/spark-data
+    networks:
+      - spark-hadoop-net
+    depends_on:
+      - spark-master
+
+  # Spark Worker 2
+  spark-worker-2:
+    image: apache/spark:3.5.0
+    container_name: spark-worker-2
+    restart: always
+    ports:
+      - "8082:8081"  # Worker 2 Web UI
+    environment:
+      - SPARK_MASTER=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=2G
+      - SPARK_WORKER_CORES=2
+      - SPARK_WORKER_WEBUI_PORT=8081
+    command: /opt/spark/bin/spark-class org.apache.spark.deploy.worker.Worker spark://spark-master:7077
+    volumes:
+      - ./spark-apps:/opt/spark-apps
+      - ./spark-data:/opt/spark-data
+    networks:
+      - spark-hadoop-net
+    depends_on:
+      - spark-master
+  
+  jupyter:
+    build:
+      context: .
+      dockerfile: Dockerfile.jupyter
+    image: data-lineage/jupyter-prod-sim:latest
+    container_name: jupyter-pyspark
+    restart: always
+    ports:
+      - "8888:8888"  # Jupyter Web UI
+    environment:
+      - JUPYTER_ENABLE_LAB=yes
+      - GRANT_SUDO=yes
+      - HADOOP_HOME=/opt/hadoop
+      - JUPYTER_TOKEN=lineage123
+      - JUPYTER_PASSWORD=lineage123
+    volumes:
+      - ./notebooks:/home/jovyan/work
+      - ./spark-apps:/opt/spark-apps
+      - ./spark-data:/opt/spark-data
+    networks:
+      - spark-hadoop-net
+    depends_on:
+      - spark-master
+      - namenode
+
+volumes:
+  hadoop_namenode:
+  hadoop_datanode:
+
+networks:
+  spark-hadoop-net:
+    driver: bridge
+
+

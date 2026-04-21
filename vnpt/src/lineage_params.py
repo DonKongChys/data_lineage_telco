@@ -1,3 +1,4 @@
+import os
 from pyspark.sql import types as T
 
 DAG_ID = 'dag_id'
@@ -11,8 +12,8 @@ HDFS_LOG_PATH = '/apps/airflow/logs'
 INPUT_INDICATOR = '======================== LOG input paths'
 OUTPUT_INDICATOR = '======================== LOG output paths'
 END_LOG_INDICATOR = '======================== LOG input output done'
-LINEAGE_LOG_PATH = '/project/data_lineage/v3'
-FEATURE_STORE_PATH = 'project/data_lineage/feature_store'
+LINEAGE_LOG_PATH = os.getenv('VNPT_LINEAGE_LOG_PATH', '/project/data_lineage/v3')
+FEATURE_STORE_PATH = os.getenv('VNPT_FEATURE_STORE_PATH', 'project/data_lineage/feature_store')
 DATETIME_TEMPLATES = ['%Y-%m-%d', '%H:%M:%S', '%Y-%m-%d-%H-%M', '%Y-%m-%d-%H-%M-%S', '%Y-%m-%d %H:%M:%S', '%Y-%m-%dT%H']
 LINEAGE_DF_SCHEMA = T.StructType([
     T.StructField('dag_id', T.StringType(), False),

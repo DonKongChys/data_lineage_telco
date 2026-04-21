@@ -1,3 +1,0 @@
-OpenLineage
-Marquez
-DataHub

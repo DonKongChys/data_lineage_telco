@@ -160,7 +160,15 @@ if __name__ == "__main__":
             # Get path from application log
             application_id = line[line.find('application_'):].replace('\n','')
             try_ordinal = int(file.path.split('/')[-1].split('.')[0])
-            app_paths = get_apllication_io(spark, application_id)
+            try:
+                app_paths = get_apllication_io(spark, application_id)
+            except Exception as exc:
+                if 'Permission denied' in str(exc):
+                    print(f"WARN: skip applicationId={application_id} due to permission error: {exc}")
+                    if f"{dag_id}: {task_id}" not in EXPORT_DB_AND_METRIC_TASKS:
+                        warn_tasks['cant_access'].setdefault(f"{dag_id}: {task_id}", []).append(execution_time)
+                    continue
+                raise
 
             # Mark the application where we can't trace any paths
             warn_id = ('cant_access' if app_paths == [-1] else
@@ -184,7 +192,14 @@ if __name__ == "__main__":
 
             # Log feature store
             if f"{dag_id}: {task_id}" in MERGE_FEATURE_TASKS:
-                infos = get_application_input_paths_and_schema(spark, application_id)
+                try:
+                    infos = get_application_input_paths_and_schema(spark, application_id)
+                except Exception as exc:
+                    if 'Permission denied' in str(exc):
+                        print(f"WARN: skip feature_store applicationId={application_id} due to permission error: {exc}")
+                        infos = []
+                    else:
+                        raise
                 for info in infos:
                     info.update({'dag_id': dag_id, 'task_id': task_id, 'execution_time': execution_time, 'type': 'production'})
                 feature_store += infos

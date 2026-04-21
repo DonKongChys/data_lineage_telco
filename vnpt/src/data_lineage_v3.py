@@ -1,7 +1,6 @@
 import networkx as nx
 import pandas as pd
 import subprocess
-import matplotlib.pyplot as plt
 from pyspark.sql import functions as F
 import os
 from datetime import date, datetime, timedelta
@@ -9,8 +8,7 @@ from collections import Counter
 import re
 # from etl.common.hdfs_client import HDFSClient
 from etl.common.data_lineage.lineage_param import LINEAGE_LOG_PATH, HDFS_FIND_RE
-
-FIGURE_SIZE_H, NODE_STEP_H, FIGURE_SIZE_W, NODE_STEP_W, Y_OFF = 10, 5, 10, 17, 3
+from vnpt.src.lineage_plot_helpers import draw_lineage_graph
 
 
 # -------------------------------------------------------------     UTILS
@@ -83,45 +81,6 @@ def get_graph_info(nodes_distances):
     _, widths = Counter(nodes_distances.values()).most_common(1)[0]
 
     return nodes_distances, nodes, labels_mapping, task_nodes, path_nodes, heights, widths
-
-
-def build_lineage_layout(nodes_distances, task_nodes, path_nodes, x_step=7.0, y_step=2.2, lane_gap=0.9):
-    """Deterministic layout optimized for lineage readability."""
-    pos = {}
-    task_set = set(task_nodes)
-    path_set = set(path_nodes)
-    all_distances = sorted(set(nodes_distances.values()))
-
-    for dist in all_distances:
-        layer_nodes = [node for node, d in nodes_distances.items() if d == dist]
-        layer_tasks = sorted([n for n in layer_nodes if n in task_set])
-        layer_paths = sorted([n for n in layer_nodes if n in path_set])
-
-        layer_size = max(len(layer_tasks), len(layer_paths), 1)
-        if layer_size == 1:
-            base_ys = [0.0]
-        else:
-            center = (layer_size - 1) / 2.0
-            base_ys = [(center - i) * y_step for i in range(layer_size)]
-
-        for i, node in enumerate(layer_tasks):
-            pos[node] = (dist * x_step, base_ys[i] + lane_gap)
-        for i, node in enumerate(layer_paths):
-            pos[node] = (dist * x_step, base_ys[i] - lane_gap)
-
-    return pos
-
-
-def format_node_label(node, label_mode='short'):
-    if label_mode == 'full':
-        return node
-    if is_dag_task(node):
-        dag_id, task_id = node.split(': ', 1)
-        return f"{task_id}\n({dag_id})"
-    parts = [p for p in node.split('/') if p]
-    if len(parts) >= 2:
-        return f".../{parts[-2]}/{parts[-1]}"
-    return node
 
 
 class DataLineageV3:
@@ -306,45 +265,19 @@ class DataLineageV3:
                         if dst in selected_set and dst != src:
                             group.add_edge(src, dst)
 
-        if figsize is not None:
-            plt.figure(figsize=figsize)
-        else:
-            fig_w = max(16, min(44, FIGURE_SIZE_W + max(1, width) * (NODE_STEP_W * 0.8)))
-            fig_h = max(8, min(28, FIGURE_SIZE_H + max(1, height) * (NODE_STEP_H * 0.8)))
-            plt.figure(figsize=(fig_w, fig_h))
-
-        # Define nodes' layout
-        pos = build_lineage_layout(selected_distances, selected_task_nodes, selected_path_nodes, x_step=6.0, y_step=2.6, lane_gap=1.0)
-        # Draw edges
-        nx.draw_networkx_edges(
-            group, pos, width=1.2, alpha=0.45, edge_color='#6B7280',
-            arrowsize=16, connectionstyle='arc3,rad=0.06'
-        )
-        # Draw nodes
-        nx.draw_networkx_nodes(group, pos, nodelist=selected_task_nodes, edgecolors='#4B5563', node_color='#16A34A',
-                               node_shape='h', node_size=520, linewidths=1.2)
-        nx.draw_networkx_nodes(group, pos, nodelist=selected_path_nodes, edgecolors='#4B5563', node_color='#FACC15',
-                               node_shape='o', node_size=520, linewidths=1.2)
-        nx.draw_networkx_nodes(group, pos, nodelist=[specific_node], edgecolors='#B91C1C', node_color='#FCA5A5',
-                               node_shape='o' if not is_dag_task(specific_node) else 'h', node_size=760, linewidths=2.0)
-
-        # Draw labels
-        for node, (x, y) in pos.items():
-            _fontweight = 'demibold' if node == specific_node else 'normal'
-            _fontcolor = '#EF6262' if node == specific_node else '#03012d'
-            _label = format_node_label(labels_map[node], label_mode=label_mode)
-            is_task = is_dag_task(node)
-            y_text = y + 0.45 if is_task else y - 0.45
-            v_align = 'bottom' if is_task else 'top'
-            plt.text(
-                x, y_text, _label, fontsize=10, fontweight=_fontweight, color=_fontcolor, zorder=5,
-                rotation=0, linespacing=1.15, ha='center', va=v_align,
-                bbox=dict(boxstyle='round,pad=0.18', fc='white', ec='none', alpha=0.65)
-            )
-
-        # Add margins & display
         print(f"groups of nodes relating to {specific_node} (trace_type={trace_type}, view_mode={view_mode}):")
-        plt.gca().margins(0.05, 0)
-        plt.axis('off')
-        plt.tight_layout()
-        plt.show()
+        draw_lineage_graph(
+            graph=group,
+            specific_node=specific_node,
+            selected_distances=selected_distances,
+            selected_task_nodes=selected_task_nodes,
+            selected_path_nodes=selected_path_nodes,
+            labels_map=labels_map,
+            is_dag_task_fn=is_dag_task,
+            label_mode=label_mode,
+            figsize=figsize,
+            width=width,
+            height=height,
+            full_graph=self.G,
+            view_mode=view_mode,
+        )

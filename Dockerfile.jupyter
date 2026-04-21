@@ -1,0 +1,73 @@
+FROM python:3.6.10-slim
+
+USER root
+
+ENV DEBIAN_FRONTEND=noninteractive
+ENV JAVA_HOME=/usr/lib/jvm/java-11-openjdk-amd64
+ENV HADOOP_VERSION=3.3.6
+ENV HADOOP_HOME=/opt/hadoop
+ENV SPARK_HOME=/opt/spark
+ENV PATH=$PATH:$HADOOP_HOME/bin:$HADOOP_HOME/sbin
+
+RUN sed -i 's|deb.debian.org/debian|archive.debian.org/debian|g' /etc/apt/sources.list && \
+    sed -i 's|security.debian.org/debian-security|archive.debian.org/debian-security|g' /etc/apt/sources.list && \
+    sed -i '/buster-updates/d' /etc/apt/sources.list && \
+    printf '%s\n' 'Acquire::Check-Valid-Until "false";' > /etc/apt/apt.conf.d/99no-check-valid-until && \
+    mkdir -p /usr/share/man/man1 && \
+    apt-get -o Acquire::Check-Valid-Until=false update && apt-get install -y --no-install-recommends \
+    openjdk-11-jre-headless \
+    wget \
+    curl \
+    tini \
+    ca-certificates \
+    bash \
+    build-essential \
+    gfortran \
+    libopenblas-dev \
+    liblapack-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN wget "https://dlcdn.apache.org/hadoop/common/hadoop-${HADOOP_VERSION}/hadoop-${HADOOP_VERSION}.tar.gz" && \
+    tar -xzvf "hadoop-${HADOOP_VERSION}.tar.gz" && \
+    mv "hadoop-${HADOOP_VERSION}" "${HADOOP_HOME}" && \
+    rm "hadoop-${HADOOP_VERSION}.tar.gz"
+
+RUN printf '%s\n' \
+    '<?xml version="1.0" encoding="UTF-8"?>' \
+    '<?xml-stylesheet type="text/xsl" href="configuration.xsl"?>' \
+    '<configuration>' \
+    '  <property>' \
+    '    <name>fs.defaultFS</name>' \
+    '    <value>hdfs://namenode:9000</value>' \
+    '  </property>' \
+    '</configuration>' > ${HADOOP_HOME}/etc/hadoop/core-site.xml
+
+RUN groupadd -f -g 100 users && \
+    (id -u jovyan >/dev/null 2>&1 || useradd -m -s /bin/bash -u 1000 -g 100 jovyan) && \
+    mkdir -p /home/jovyan/work && \
+    chown -R jovyan:users /home/jovyan "${HADOOP_HOME}"
+
+RUN python -m pip install --no-cache-dir --upgrade "pip==21.3.1" "setuptools<60" "wheel"
+
+# Legacy scientific stack on Python 3.6 can break with modern build isolation/Cython.
+RUN pip install --no-cache-dir "cython<3" && \
+    pip install --no-cache-dir --no-build-isolation "numpy==1.18.5"
+
+RUN pip install --no-cache-dir --no-build-isolation \
+    "jupyterlab==3.2.9" \
+    "notebook==6.4.10" \
+    "ipykernel==5.5.6" \
+    "networkx==1.11" \
+    "decorator==4.4.2" \
+    "pandas==1.1.5" \
+    "matplotlib==3.3.1" \
+    "seaborn==0.10.1" \
+    "pyspark==3.0.0" \
+    "py4j==0.10.9"
+
+USER jovyan
+WORKDIR /home/jovyan/work
+
+EXPOSE 8888
+ENTRYPOINT ["tini", "-g", "--"]
+CMD ["jupyter", "lab", "--ip=0.0.0.0", "--port=8888", "--no-browser", "--ServerApp.allow_root=False", "--ServerApp.token=lineage123"]

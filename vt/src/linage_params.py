@@ -1,3 +1,4 @@
+import os
 from pyspark.sql import functions as F, window as W, types as T
 
 DAG_ID = 'dag_id'
@@ -10,8 +11,8 @@ AIRFLOW_DEV_LOG_PATH = '/apps/airflow/logs_dev'
 INPUT_INDICATOR = '======================== LOG input paths'
 OUTPUT_INDICATOR = '======================== LOG output paths'
 END_LOG_INDICATOR = '======================== LOG input output done'
-LINEAGE_PATH = 'hdfs://cicdataha/project/data_lineage/execution_date=*'
-LINEAGE_V3_PATH = 'hdfs://cicdataha/project/data_lineage/v3'
+LINEAGE_PATH = os.getenv('VT_LINEAGE_PATH', 'hdfs://cicdataha/project/data_lineage/execution_date=*')
+LINEAGE_V3_PATH = os.getenv('VT_LINEAGE_V3_PATH', 'hdfs://cicdataha/project/data_lineage/v3')
 DF_SCHEMA = T.StructType([
     T.StructField('dag_id', T.StringType(), False),
     T.StructField('task_id', T.StringType(), False),

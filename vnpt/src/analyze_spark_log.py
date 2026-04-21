@@ -232,9 +232,22 @@ if __name__ == "__main__":
     #     'application_1688445091483_48400',]
 
     application_paths = []
+    app_infos = []
     for application_id in application_ids:
-        application_paths += get_apllication_io(spark=spark, application_id=application_id)
-        app_infos = get_application_input_paths_and_schema(spark, application_id)
+        try:
+            current_application_paths = get_apllication_io(spark=spark, application_id=application_id)
+            current_app_infos = get_application_input_paths_and_schema(spark, application_id)
+        except Exception as exc:
+            print(f"WARN: skip applicationId={application_id} due to unexpected error: {exc}")
+            continue
+
+        # Skip this application_id when log read/parsing failed.
+        if current_application_paths == [] and current_app_infos == []:
+            print(f"WARN: applicationId={application_id} is skipped.")
+            continue
+
+        application_paths += current_application_paths
+        app_infos += current_app_infos
 
     # pp = PrettyPrinter(width=200, compact=True)
     # pp.pprint(application_paths)
